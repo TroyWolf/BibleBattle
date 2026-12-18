@@ -2,6 +2,7 @@
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
@@ -15,6 +16,12 @@ function lanAddress() {
     }
   }
   return null;
+}
+
+/** The site's own absolute base URL, for link previews: PUBLIC_URL, else the request's host. */
+function siteBase(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  return `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
 }
 
 /** Base URL phones should use to join (localhost is useless to a phone). */
@@ -36,7 +43,15 @@ function createServer({ port = 3000 } = {}) {
   const io = new Server(server, { pingInterval: 10000, pingTimeout: 8000 });
   const rooms = new Rooms(io);
 
-  app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: '1h' }));
+  // index.html is served through here so link-preview tags get absolute URLs (crawlers require them).
+  const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+  const sendIndex = (req, res) => {
+    const base = siteBase(req).replace(/[<>"&]/g, '');
+    res.type('html').set('Cache-Control', 'no-cache').send(indexHtml.replaceAll('__BASE_URL__', base));
+  };
+  app.get(['/', '/index.html'], sendIndex);
+
+  app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h' }));
 
   app.get('/api/sets', (req, res) => res.json(listSets()));
 

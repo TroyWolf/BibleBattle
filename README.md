@@ -26,6 +26,12 @@ The app is a single Node process (Express + Socket.IO) that keeps games in memor
 
 Run **one instance**: game state lives in that process's memory.
 
+### Link preview card
+
+Shared links unfurl with a title, description and a 1200×630 image ([public/og-image.jpg](public/og-image.jpg)).
+- **Absolute URLs:** the server fills them into [public/index.html](public/index.html) from `PUBLIC_URL`, or from the request's host, so set `PUBLIC_URL` in production.
+- **Editing the image:** change [assets/og-image.html](assets/og-image.html), then open it at 1200×630 and screenshot it.
+
 ## How to play
 
 1. **Host** picks a verse set, which verses, how many questions, and how many seconds each.

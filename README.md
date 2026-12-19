@@ -63,6 +63,8 @@ It was built for small groups, youth nights, men's and women's groups, Sunday sc
 
 The game comes with the **Every Man A Warrior** memory verses (52 verses across 4 books). The host can play all of them or pick just the books their group is working on.
 
+**More verse sets are on the way.** Have a set your group memorizes? [Open an issue](https://github.com/TroyWolf/BibleBattle/issues) and tell us about it.
+
 <details>
 <summary><b>About the included Every Man A Warrior set</b></summary>
 <br>
@@ -154,7 +156,7 @@ test/                node:test unit tests and full-game simulations
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome, and new verse sets are especially welcome. Please run `npm test` before you open a PR.
+Issues and pull requests are welcome. More verse sets are planned, so suggestions and new sets are especially welcome. Please run `npm test` before you open a PR.
 
 ## 📜 License
 

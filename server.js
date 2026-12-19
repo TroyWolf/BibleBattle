@@ -89,11 +89,15 @@ function createServer({ port = 3000 } = {}) {
       ack(cb, rooms.create(socket, settings || {}));
     });
 
-    socket.on('host:resume', ({ code, hostToken } = {}, cb) => {
+    socket.on('host:resume', ({ code, hostToken, tabId, takeover } = {}, cb) => {
       const g = rooms.get(code);
-      if (!g || g.hostToken !== hostToken) return ack(cb, { ok: false, error: 'Game not found.' });
+      if (!g) return ack(cb, { ok: false, gone: true, error: 'Game not found.' });
+      if (g.hostToken !== hostToken) return ack(cb, { ok: false, error: 'Game not found.' });
+      // A tab reconnecting after another tab took over hosting must not grab it back
+      // while that tab is still connected. A freshly opened tab (`takeover`) always wins.
+      if (!takeover && !g.isHostTab(tabId)) return ack(cb, { ok: false, replaced: true });
       leaveCurrent();
-      g.attachHost(socket);
+      g.attachHost(socket, tabId);
       g.broadcast();
       ack(cb, { ok: true, code: g.code, playerId: g.hostPlayerId });
     });
@@ -105,7 +109,7 @@ function createServer({ port = 3000 } = {}) {
 
     socket.on('player:join', ({ code, name, avatar, playerId } = {}, cb) => {
       const g = rooms.get(code);
-      if (!g) return ack(cb, { ok: false, error: 'No game with that code. Check it and try again.' });
+      if (!g) return ack(cb, { ok: false, gone: true, error: 'No game with that code. Check it and try again.' });
       if (socket.data.code !== g.code) leaveCurrent();
       ack(cb, { ...g.join(socket, { name, avatar, playerId }), code: g.code });
     });
@@ -118,7 +122,7 @@ function createServer({ port = 3000 } = {}) {
 
     const hostOnly = (fn) => (data, cb) => {
       const g = game();
-      if (!g || g.hostSocketId !== socket.id) return ack(cb, { ok: false, error: 'Only the host can do that.' });
+      if (!g || !g.canHost(socket.id)) return ack(cb, { ok: false, error: 'Only the host can do that.' });
       ack(cb, fn(g, data || {}) || { ok: true });
     };
 

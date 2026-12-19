@@ -23,6 +23,9 @@ The app is a single Node process (Express + Socket.IO) that keeps games in memor
 |--------------|----------------------------------------------------------------------------|
 | `PORT`       | Port to listen on (default 3000)                                           |
 | `PUBLIC_URL` | Optional public base URL for join links and QR codes, e.g. `https://biblebattle.example.com` |
+| `EMPTY_ROOM_MS` | How long a game stays open with nobody connected, so a host who switched apps can come back (default 300000) |
+| `LOBBY_DROP_MS` | How long a player who drops in the lobby keeps their seat (default 90000) |
+| `HOST_HANDOFF_MS` | How long a dropped host keeps sole control before a connected player can run the game (default 20000). The host takes control back on return. |
 
 Run **one instance**: game state lives in that process's memory.
 

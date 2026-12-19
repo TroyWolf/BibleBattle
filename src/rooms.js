@@ -4,7 +4,9 @@ const { getSet } = require('./sets');
 
 // Consonants only: no lookalikes (no I/L/O/0) and no accidental words.
 const CODE_CHARS = 'BCDFGHJKMNPQRSTVWXZ';
-const HOST_GRACE_MS = 2 * 60 * 1000; // room survives this long with nobody connected
+// A room survives this long with nobody connected, so a host who switched apps
+// to share the link (or lost signal) can still come back to it.
+const EMPTY_ROOM_MS = Number(process.env.EMPTY_ROOM_MS) || 5 * 60 * 1000;
 const MAX_IDLE_MS = 2 * 60 * 60 * 1000;
 
 const TIME_LIMITS = [10, 20, 30];
@@ -50,7 +52,7 @@ class Rooms {
     const code = this.newCode();
     const game = new Game({ code, set, settings, io: this.io });
     this.games.set(code, game);
-    game.attachHost(socket);
+    game.attachHost(socket, raw && raw.tabId);
     let playerId = null;
     if (settings.mode === 'play') {
       const res = game.join(socket, { name: raw.name, avatar: raw.avatar });
@@ -73,8 +75,9 @@ class Rooms {
   sweep() {
     const now = Date.now();
     for (const [code, g] of this.games) {
-      const empty = g.connectedCount() === 0;
-      if ((empty && now - g.lastActivity > HOST_GRACE_MS) || now - g.lastActivity > MAX_IDLE_MS) {
+      if (g.connectedCount() > 0) g.emptySince = 0;
+      else if (!g.emptySince) g.emptySince = now;
+      if ((g.emptySince && now - g.emptySince > EMPTY_ROOM_MS) || now - g.lastActivity > MAX_IDLE_MS) {
         g.destroy();
         this.games.delete(code);
       }

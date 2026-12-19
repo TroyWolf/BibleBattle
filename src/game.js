@@ -6,7 +6,10 @@ const { scoreAnswer } = require('./scoring');
 const GET_READY_MS = 3000; // exactly 3-2-1
 const AUTO_REVEAL_MS = 9000;
 const AUTO_LEADERBOARD_MS = 6500;
-const LOBBY_DROP_MS = 20000;
+// How long a player who drops in the lobby keeps their seat (e.g. after switching apps).
+const LOBBY_DROP_MS = Number(process.env.LOBBY_DROP_MS) || 90 * 1000;
+// How long a dropped host keeps sole control before a player can run the game.
+const HOST_HANDOFF_MS = Number(process.env.HOST_HANDOFF_MS) || 20 * 1000;
 const MAX_PLAYERS = 100;
 
 const newId = () => crypto.randomBytes(9).toString('base64url');
@@ -40,6 +43,7 @@ class Game {
     this.hostToken = newId();
     this.hostSocketId = null;
     this.hostPlayerId = null;
+    this.hostTabId = null; // browser tab the host is using, so a stale tab can't take hosting back
     this.players = new Map();
     this.sockets = new Map(); // socketId -> { playerId, isHost }
     this.phase = 'lobby';
@@ -51,12 +55,37 @@ class Game {
     this.lastReveal = null;
     this.lastActivity = Date.now();
     this.createdAt = Date.now();
+    this.emptySince = 0; // when the last connection left; 0 while anyone is connected
+    this.actingHostId = null; // player running the game while the host is away
+    this.hostTimer = null;
+    this.handoffDue = false; // the host has been gone long enough to hand control on
   }
 
   // ---------- connection management ----------
 
-  attachHost(socket) {
+  /** Is this tab the host's, or is the host's own connection gone (so any host tab may resume)? */
+  isHostTab(tabId) {
+    if (!this.hostSocketId || !this.io.sockets.sockets.has(this.hostSocketId)) return true;
+    return typeof tabId === 'string' && !!tabId && tabId.slice(0, 64) === this.hostTabId;
+  }
+
+  attachHost(socket, tabId = null) {
+    // The host opened the game in another tab or browser window: retire the old one.
+    const old = this.hostSocketId && this.hostSocketId !== socket.id && this.io.sockets.sockets.get(this.hostSocketId);
+    if (old) {
+      this.sockets.delete(old.id);
+      old.leave(this.code);
+      old.data.code = null;
+      old.emit('replaced');
+    }
+    this.hostTabId = typeof tabId === 'string' && tabId ? tabId.slice(0, 64) : null;
+    clearTimeout(this.hostTimer);
+    this.handoffDue = false;
+    const acting = this.actingHostId && this.players.get(this.actingHostId);
+    this.actingHostId = null;
+    if (acting && acting.connected) this.io.to(acting.socketId).emit('host', { msg: 'The host is back.' });
     this.hostSocketId = socket.id;
+    this.emptySince = 0;
     this.sockets.set(socket.id, { playerId: this.hostPlayerId, isHost: true });
     socket.join(this.code);
     socket.data.code = this.code;
@@ -128,6 +157,8 @@ class Game {
     socket.join(this.code);
     socket.data.code = this.code;
     socket.data.playerId = playerId;
+    this.emptySince = 0;
+    if (this.handoffDue && !this.actingHostId) this.pickActingHost();
     this.touch();
   }
 
@@ -143,10 +174,22 @@ class Game {
     const info = this.sockets.get(socket.id);
     this.sockets.delete(socket.id);
     if (!info) return;
-    if (info.isHost && this.hostSocketId === socket.id) this.hostSocketId = null;
+    if (info.isHost && this.hostSocketId === socket.id) {
+      this.hostSocketId = null;
+      clearTimeout(this.hostTimer);
+      this.hostTimer = setTimeout(() => {
+        this.handoffDue = true;
+        this.pickActingHost();
+        this.broadcast();
+      }, HOST_HANDOFF_MS);
+    }
     const p = info.playerId && this.players.get(info.playerId);
     if (p && p.socketId === socket.id) {
       p.connected = false;
+      if (p.id === this.actingHostId) {
+        this.actingHostId = null;
+        this.pickActingHost();
+      }
       if (this.phase === 'lobby' && p.id !== this.hostPlayerId) {
         p.dropTimer = setTimeout(() => {
           if (!p.connected && this.phase === 'lobby') {
@@ -156,14 +199,41 @@ class Game {
         }, LOBBY_DROP_MS);
       }
     }
+    if (this.connectedCount() === 0 && !this.emptySince) this.emptySince = Date.now();
     this.broadcast();
     if (this.phase === 'question') this.checkAllAnswered();
+  }
+
+  /** The host is away: let the earliest-joined connected player run the game. */
+  pickActingHost() {
+    if (this.hostSocketId || !this.handoffDue) return;
+    for (const p of this.players.values()) {
+      if (p.connected && p.id !== this.hostPlayerId && this.sockets.has(p.socketId)) {
+        this.actingHostId = p.id;
+        this.io.to(p.socketId).emit('host', { msg: "The host disconnected. You're running the game now." });
+        return;
+      }
+    }
+    this.actingHostId = null;
+  }
+
+  /** May this socket use host controls? The host, or the acting host while the host is away. */
+  canHost(socketId) {
+    if (socketId === this.hostSocketId) return true;
+    if (this.hostSocketId || !this.actingHostId) return false;
+    const p = this.players.get(this.actingHostId);
+    return !!p && p.socketId === socketId;
   }
 
   kick(playerId) {
     const p = this.players.get(playerId);
     if (!p || p.id === this.hostPlayerId) return;
+    clearTimeout(p.dropTimer);
     this.players.delete(playerId);
+    if (p.id === this.actingHostId) {
+      this.actingHostId = null;
+      this.pickActingHost();
+    }
     if (p.socketId) {
       this.io.to(p.socketId).emit('kicked');
       this.sockets.delete(p.socketId);
@@ -343,6 +413,7 @@ class Game {
 
   destroy() {
     clearTimeout(this.timer);
+    clearTimeout(this.hostTimer);
     for (const p of this.players.values()) clearTimeout(p.dropTimer);
     this.io.to(this.code).emit('ended');
   }
@@ -410,7 +481,7 @@ class Game {
 
   viewFor(socketId) {
     const info = this.sockets.get(socketId) || {};
-    const isHost = !!info.isHost;
+    const isHost = this.canHost(socketId);
     const p = info.playerId ? this.players.get(info.playerId) : null;
     const q = this.questions[this.qIndex];
     const now = Date.now();

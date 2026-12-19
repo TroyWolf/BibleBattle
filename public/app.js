@@ -53,6 +53,37 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } },
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
+  // Per-tab storage: survives reloads (and the phone discarding the page) but not other tabs.
+  const tabStore = {
+    get(k, d) {
+      try { const v = sessionStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; }
+    },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* ignore */ } },
+  };
+  const TAB_ID = tabStore.get('bb:tab', null) || Math.random().toString(36).slice(2) + Date.now().toString(36);
+  tabStore.set('bb:tab', TAB_ID);
+  const SESSION_MAX_MS = 6 * 3600 * 1000;
+
+  // Host keys per room, shared by every tab of this browser, so a host who lost
+  // their tab can open the game again (new tab, new window, the join link) and
+  // be the host again.
+  function hostKeys() {
+    const m = store.get('bb:hosts', {}) || {};
+    for (const c of Object.keys(m)) if (!(Date.now() - (m[c].at || 0) < SESSION_MAX_MS)) delete m[c];
+    return m;
+  }
+  const hostTokenFor = (code) => (code && hostKeys()[code] ? hostKeys()[code].token : null);
+  function rememberHost(code, token) {
+    const m = hostKeys();
+    m[code] = { token, at: Date.now() };
+    store.set('bb:hosts', m);
+  }
+  function forgetHost(code) {
+    const m = hostKeys();
+    delete m[code];
+    store.set('bb:hosts', m);
+  }
 
   const L = {
     view: 'home',
@@ -60,7 +91,8 @@
     prevS: null,
     sets: null,
     joinCode: '',
-    session: store.get('bb:session', null), // { code, playerId, hostToken, at }
+    session: null, // { code, playerId, hostToken, at }
+    takeover: false, // this tab is picking up hosting from another tab or window
     profile: store.get('bb:profile', { name: '', avatar: pick(AVATARS) }),
     setup: Object.assign(
       { setId: 'emaw', groups: [], count: 10, timeLimit: 20, mode: 'screen', mix: false, doubleFinal: true, autoAdvance: null },
@@ -73,12 +105,59 @@
     lastSecond: null,
     podiumTimers: [],
   };
-  if (L.session && Date.now() - (L.session.at || 0) > 6 * 3600 * 1000) L.session = null;
+  const urlCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  L.session = initialSession();
+
+  /**
+   * Which game this tab should be in: its own (after a reload), else, for a new
+   * tab, a game this browser hosts (from the link, or the last one played), else
+   * the last game it played in. A join link for a different game wins.
+   */
+  function initialSession() {
+    const fresh = (x) => (x && Date.now() - (x.at || 0) < SESSION_MAX_MS ? x : null);
+    const own = fresh(tabStore.get('bb:session', null));
+    if (own && (!urlCode || urlCode === own.code)) return own;
+    const last = fresh(store.get('bb:session', null));
+    if (last && last.hostToken && !hostTokenFor(last.code)) rememberHost(last.code, last.hostToken); // saved by an older version
+    const code = urlCode || (last && last.code);
+    const token = hostTokenFor(code);
+    if (token) {
+      // A tab that another tab took hosting from only asks again (and gets it if
+      // that tab is gone); a fresh tab takes over.
+      L.takeover = tabStore.get('bb:replaced', null) !== code;
+      return { code, hostToken: token, at: Date.now() };
+    }
+    if (last && !last.hostToken && (!urlCode || urlCode === last.code)) return last;
+    return null;
+  }
 
   function saveSession(s) {
+    const prev = L.session;
     L.session = s ? Object.assign({ at: Date.now() }, s) : null;
-    if (s) store.set('bb:session', L.session);
-    else store.del('bb:session');
+    if (s) {
+      tabStore.set('bb:session', L.session);
+      store.set('bb:session', L.session); // the browser's last game, for a new tab
+      if (s.hostToken) rememberHost(s.code, s.hostToken);
+    } else {
+      tabStore.del('bb:session');
+      const last = store.get('bb:session', null);
+      if (prev && last && last.code === prev.code) store.del('bb:session');
+    }
+  }
+
+  /** Keep the session fresh while playing (in place: resume() compares by identity). */
+  function touchSession() {
+    const s = L.session;
+    s.at = Date.now();
+    tabStore.set('bb:session', s);
+    store.set('bb:session', s);
+    if (s.hostToken) rememberHost(s.code, s.hostToken);
+  }
+
+  /** The game ended (or the host ended it): this browser no longer hosts it. */
+  function endSession() {
+    if (L.session && L.session.hostToken) forgetHost(L.session.code);
+    saveSession(null);
   }
 
   // ---------- socket ----------
@@ -105,32 +184,62 @@
       el.parentElement.classList.add('bump');
     }
   });
+  socket.on('host', (m) => toast(m.msg, 4000));
+  socket.on('replaced', () => showReplaced());
   socket.on('kicked', () => {
     saveSession(null);
     showMessage('👋', 'You were removed from the game', 'The host removed you. You can join again with the code.');
   });
   socket.on('ended', () => {
     if (L.view !== 'game') return;
-    saveSession(null);
+    endSession();
     showMessage('🏁', 'Game over', 'The host ended this game. Thanks for playing!');
   });
 
   function emit(ev, data) {
-    return new Promise((resolve) => socket.timeout(8000).emit(ev, data, (err, res) => resolve(err ? { ok: false, error: 'Connection problem, try again.' } : res)));
+    return new Promise((resolve) => socket.timeout(8000).emit(ev, data, (err, res) => resolve(err ? { ok: false, transport: true, error: 'Connection problem, try again.' } : res)));
   }
 
+  let resumeTimer = 0;
   function resume() {
+    clearTimeout(resumeTimer);
     const s = L.session;
-    if (!s) return;
+    if (!s || !socket.connected) return;
     const ev = s.hostToken ? 'host:resume' : 'player:join';
-    emit(ev, { code: s.code, hostToken: s.hostToken, playerId: s.playerId }).then((res) => {
-      if (!res || !res.ok) {
-        saveSession(null);
+    // Name and avatar let a player whose seat expired rejoin under the same name.
+    const data = { code: s.code, hostToken: s.hostToken, playerId: s.playerId, name: L.profile.name, avatar: L.profile.avatar, tabId: TAB_ID, takeover: L.takeover };
+    emit(ev, data).then((res) => {
+      if (L.session !== s) return; // left, or joined something else, meanwhile
+      if (res && res.replaced) return showReplaced();
+      if (res && res.ok) {
+        L.takeover = false;
+        tabStore.del('bb:replaced');
+        if (s.hostToken) touchSession(); // this tab is the host's now
+        if (!s.hostToken && res.playerId && res.playerId !== s.playerId) {
+          store.set(`bb:pid:${s.code}`, res.playerId);
+          saveSession({ code: s.code, playerId: res.playerId });
+        }
+        $('#conn').hidden = true;
+        L.view = 'game';
+        return;
+      }
+      if (res && res.transport) {
+        // Slow or flaky connection: keep the seat and try again.
+        if (L.view === 'game') $('#conn').hidden = false;
+        resumeTimer = setTimeout(resume, 2000);
+        return;
+      }
+      L.takeover = false;
+      endSession();
+      if (res && res.gone) {
         if (L.view === 'game') showMessage('🏁', 'That game has ended', 'Start a new one or join another!');
         else boot();
-      } else {
-        L.view = 'game';
+        return;
       }
+      // The game is still on but we couldn't get back in (name taken, game full...):
+      // send them to the join screen for it.
+      toast((res && res.error) || 'Could not rejoin. Try again.');
+      checkCode(s.code);
     });
   }
 
@@ -159,9 +268,19 @@
     render();
   }
 
-  function showMessage(icon, title, body) {
-    L.message = { icon, title, body };
+  function showMessage(icon, title, body, action) {
+    L.message = { icon, title, body, action };
     go('message');
+  }
+
+  /** Another tab or window of this browser is hosting this game now. */
+  function showReplaced() {
+    const s = L.session;
+    L.replacedSession = s;
+    L.session = null;
+    tabStore.del('bb:session'); // the browser-wide host key stays for the other tab
+    if (s) tabStore.set('bb:replaced', s.code);
+    showMessage('📺', 'Hosting in another window', 'This game is being hosted from another tab or window.', s && s.hostToken ? { act: 'hostHere', label: 'Host from here instead' } : null);
   }
 
   function toast(msg, ms = 2600) {
@@ -176,6 +295,14 @@
   }
 
   async function checkCode(code) {
+    const token = hostTokenFor(code);
+    if (token) {
+      // This browser hosts that game: go back in as the host.
+      saveSession({ code, hostToken: token });
+      L.takeover = true;
+      resume();
+      return;
+    }
     const res = await emit('player:check', { code });
     if (!res.ok) {
       toast(res.error || 'No game with that code.');
@@ -195,7 +322,7 @@
     if (s.phase === 'question' || s.phase === 'getready') L.deadline = performance.now() + s.remainingMs;
     $('#topCode').hidden = false;
     $('#topCode').textContent = s.code;
-    if (L.session) { L.session.at = Date.now(); store.set('bb:session', L.session); }
+    if (L.session) touchSession();
     render();
   }
 
@@ -205,6 +332,7 @@
   function keyFor(s) {
     let k = `${s.phase}:${s.qIndex}`;
     if (s.phase === 'question' && s.me) k += s.me.answered ? ':a' : ':q';
+    if (s.isHost) k += ':h'; // host controls appear or vanish when hosting is handed over
     return k;
   }
 
@@ -230,7 +358,9 @@
     app.className = `view-game phase-${s.phase} ${isScreen() ? 'screen' : 'phone'} ${s.isHost ? 'is-host' : ''}`;
     const fn = { lobby: viewLobby, getready: viewGetReady, question: viewQuestion, reveal: viewReveal, leaderboard: viewLeaderboard, podium: viewPodium }[s.phase];
     app.innerHTML = fn ? fn(s) : '';
-    onEnterPhase(s, prevKey);
+    // Only host status changed: redraw, but don't replay this phase's sounds.
+    const hostOnly = prevKey.replace(/:h$/, '') === key.replace(/:h$/, '');
+    if (!hostOnly || !['getready', 'reveal', 'leaderboard'].includes(s.phase)) onEnterPhase(s, prevKey);
     afterRender();
   }
 
@@ -488,7 +618,8 @@
         <div class="msg-icon">${m.icon}</div>
         <h2>${esc(m.title)}</h2>
         <p>${esc(m.body)}</p>
-        <button class="btn btn-gold btn-xl" data-act="home">Home</button>
+        ${m.action ? `<button class="btn btn-gold btn-xl" data-act="${m.action.act}">${esc(m.action.label)}</button>` : ''}
+        <button class="btn ${m.action ? 'btn-ghost' : 'btn-gold'} btn-xl" data-act="home">Home</button>
       </section>`;
   }
 
@@ -999,7 +1130,7 @@
     },
     async create(t) {
       const st = L.setup;
-      const payload = Object.assign({}, st, { autoAdvance: st.autoAdvance == null ? st.mode === 'play' : st.autoAdvance });
+      const payload = Object.assign({}, st, { tabId: TAB_ID, autoAdvance: st.autoAdvance == null ? st.mode === 'play' : st.autoAdvance });
       if (st.mode === 'play') {
         const name = readName();
         if (!name) { toast('Enter your name so you can play too!'); $('#nameInput').focus(); return; }
@@ -1048,10 +1179,17 @@
       }
     },
     again() { emit('host:lobby'); },
+    hostHere() {
+      if (!L.replacedSession) return go('home');
+      saveSession(L.replacedSession);
+      L.replacedSession = null;
+      L.takeover = true;
+      resume();
+    },
     end() {
       if (!confirm('End the game for everyone?')) return;
       emit('host:end');
-      saveSession(null);
+      endSession();
       go('home');
     },
     async share() {

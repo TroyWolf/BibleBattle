@@ -1,21 +1,9 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { parseRef, overlaps } = require('./refs');
 
 const SETS_DIR = path.join(__dirname, '..', 'data', 'sets');
-
-/** Parse "1 Corinthians 6:18-20" → { book, chapter, start, end } */
-function parseRef(ref) {
-  const m = /^(.+?)\s+(\d+):(\d+)(?:-(\d+))?$/.exec(ref.trim());
-  if (!m) throw new Error(`Unparseable reference: ${ref}`);
-  const start = +m[3];
-  return { book: m[1], chapter: +m[2], start, end: m[4] ? +m[4] : start };
-}
-
-/** True when two references share at least one verse. */
-function overlaps(a, b) {
-  return a.book === b.book && a.chapter === b.chapter && a.start <= b.end && b.start <= a.end;
-}
 
 function loadSet(file) {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));

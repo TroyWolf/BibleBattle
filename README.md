@@ -49,12 +49,33 @@ It was built for small groups, youth nights, men's and women's groups, Sunday sc
   <img src="docs/screen-tv-podium.jpg" alt="Big-screen podium and final standings" width="49%">
 </p>
 
+<a id="training-camp"></a>
+## 🏕️ Training Camp (solo practice)
+
+> *I have hidden your word in my heart that I might not sin against you.* (Psalm 119:11)
+
+No group? Tap **Training Camp** on the home screen to practice on your own. There's no timer, no score and no leaderboard, only you and the verses. Each verse climbs a ladder from recognizing it to recalling it:
+
+| Level | Drill |
+|-------|-------|
+| 1. Recognize | See the verse, pick its reference |
+| 2. Recall the words | See the reference, pick its verse |
+| 3. Fill the gaps | Put the missing words back into the verse |
+| 4. Name it | Pick the book, then type the chapter and verse |
+| ⭐ Mastered | Comes back now and then for review |
+
+- A right answer moves a verse up a level, and a miss moves it down one. Either way you read the full verse and its reference again.
+- Rounds are short (5, 10 or 20 prompts). A missed verse comes back a few prompts later in the same round.
+- Each round starts with the verses due for review, then adds a few new ones, so a big set is never overwhelming.
+- Progress is saved on the device, with no account needed. The camp screen shows a dot per verse colored by level, plus a daily streak.
+
 ## ✨ Features
 
 - **Nothing to install:** it runs in any phone browser, with no accounts, no ads and no tracking.
 - **Wrong answers get sneakier:** they're always real references from the same set, and as the game goes on they come from the same book, then the same chapter, then nearby verses. References that overlap the answer are never used.
 - **Mix it up:** optional reverse questions, like "Which verse is Luke 4:13?"
 - **Auto-advance:** the game can move on after each reveal without the host tapping Next.
+- **Solo Training Camp:** a step-by-step recall ladder for practicing on your own, with progress saved on your device (see [Training Camp](#training-camp) above).
 - **Built for real rooms:** players who reload or lose signal rejoin automatically with their score. If the host drops, another player can keep the game going until the host returns.
 - **Sound with no audio files:** music and effects are synthesized in the browser.
 - **Open source:** run your own copy and add your own verse sets ([see below](#adding-your-own-verse-sets)).
@@ -95,7 +116,7 @@ You need Node 18 or newer.
 npm install
 npm start          # http://localhost:3000
 npm run dev        # restarts on file changes
-npm test           # unit tests + a full simulated game with bot players
+npm test           # unit tests, Training Camp logic, and a full simulated game with bot players
 ```
 
 On startup the server prints an address that phones on your Wi-Fi can use, e.g. `http://192.168.1.20:3000`. When the host screen is open on `localhost`, the lobby's QR code and "Join at" text use that address automatically.
@@ -144,11 +165,13 @@ The app is a single Node process (Express + Socket.IO) that keeps games in memor
 server.js            Express + Socket.IO wiring, QR codes, join URLs
 src/game.js          Game state machine: lobby → get ready → question → reveal → leaderboard → podium
 src/rooms.js         Room codes, settings validation, cleanup of idle rooms
-src/questions.js     Question building and distractor selection
+src/questions.js     Question building and distractor selection (shared with the browser)
+src/training.js      Training Camp: recall ladder, round planning, drills (shared with the browser)
+src/refs.js          Reference parsing (shared with the browser)
 src/scoring.js       Points formula
-src/sets.js          Loads data/sets/*.json, parses references
+src/sets.js          Loads data/sets/*.json
 public/              The client: plain HTML/CSS/JS, no build step
-  app.js             Screens, socket handling, animations, confetti
+  app.js             Screens, socket handling, animations, confetti, Training Camp screens
   sound.js           Synthesized sound effects and music (no audio files)
 data/sets/           Verse sets (one JSON file each)
 test/                node:test unit tests and full-game simulations

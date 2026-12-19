@@ -104,6 +104,10 @@
     message: null,
     lastSecond: null,
     podiumTimers: [],
+    // Training Camp (solo, runs in the browser)
+    campSetup: Object.assign({ setId: 'emaw', groups: [], size: 10 }, store.get('bb:campSetup', {})),
+    campSets: {}, // full verse sets by id, prepared by BBTraining
+    camp: null, // the round in progress
   };
   const urlCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   L.session = initialSession();
@@ -253,7 +257,7 @@
       checkCode(code);
       return;
     }
-    go('home');
+    if (L.view === 'home') go('home'); // don't pull a solo trainer out of Training Camp
   }
 
   function go(view) {
@@ -339,7 +343,7 @@
   // ---------- rendering ----------
   function render() {
     if (L.view !== 'game') {
-      const html = { home: viewHome, join: viewJoin, profile: viewProfile, setup: viewSetup, message: viewMessage }[L.view]();
+      const html = { home: viewHome, join: viewJoin, profile: viewProfile, setup: viewSetup, message: viewMessage, camp: viewCamp, drill: viewDrill, campDone: viewCampDone }[L.view]();
       app.innerHTML = html;
       app.className = `view-${L.view}`;
       afterRender();
@@ -481,6 +485,7 @@
         <div class="home-actions">
           <button class="btn btn-gold btn-xl" data-act="toJoin">⚔️ Join a Game</button>
           <button class="btn btn-ghost btn-xl" data-act="toSetup">👑 Host a Game</button>
+          <button class="btn btn-ghost btn-xl btn-camp" data-act="toCamp">🏕️ Training Camp <small>Practice solo</small></button>
         </div>
         <ul class="how">
           <li><b>1</b> Host starts a game on any screen</li>
@@ -1069,6 +1074,8 @@
   const actions = {
     home() {
       if (L.view === 'game' && L.S && L.S.phase !== 'podium' && !confirm('Leave this game?')) return;
+      if (L.view === 'drill' && !confirm('Leave this round? Your progress so far is saved.')) return;
+      if (L.view === 'drill' || L.view === 'campDone') endRound();
       socket.emit('leave');
       saveSession(null);
       go('home');
@@ -1219,6 +1226,558 @@
     render();
     window.scrollTo(0, y);
   }
+
+  // ---------- Training Camp (solo practice, all in the browser) ----------
+  const TR = window.BBTraining;
+  const DRILL_NAMES = { 'pick-ref': 'Recognize', 'pick-verse': 'Recall the words', cloze: 'Fill the gaps', build: 'Name it' };
+  const DRILL_KICKERS = { 'pick-ref': 'Which reference is this?', 'pick-verse': 'Which verse is…', cloze: 'Fill the gaps', build: 'Name the reference' };
+  const THEME = { text: 'I have hidden your word in my heart that I might not sin against you.', ref: 'Psalm 119:11' };
+
+  const progressKey = (setId) => `bb:camp:${setId}`;
+  const loadProgress = (setId) => store.get(progressKey(setId), {}) || {};
+  const saveProgress = (setId, p) => store.set(progressKey(setId), p);
+  const saveCampSetup = () => store.set('bb:campSetup', L.campSetup);
+
+  function loadCampSet(id) {
+    if (L.campSets[id]) return Promise.resolve(L.campSets[id]);
+    return fetch(`/api/sets/${encodeURIComponent(id)}`)
+      .then((r) => { if (!r.ok) throw new Error('set'); return r.json(); })
+      .then((raw) => (L.campSets[id] = TR.prepareSet(raw)));
+  }
+
+  function loadSetsMeta() {
+    if (L.sets) return Promise.resolve(L.sets);
+    return fetch('/api/sets').then((r) => r.json()).then((d) => (L.sets = d));
+  }
+
+  /** The verses picked on the camp screen. */
+  function campVerses(set) {
+    const g = L.campSetup.groups;
+    return g.length ? set.verses.filter((v) => g.includes(v.group)) : set.verses;
+  }
+
+  function openCamp() {
+    go('camp');
+    loadSetsMeta()
+      .then((sets) => {
+        if (!sets.some((x) => x.id === L.campSetup.setId)) L.campSetup.setId = sets[0].id;
+        return loadCampSet(L.campSetup.setId);
+      })
+      .then(() => { if (L.view === 'camp') rerenderKeepScroll(); })
+      .catch(() => { if (L.view === 'camp') toast('Could not load the verses. Check your connection.'); });
+  }
+
+  function viewCamp() {
+    const st = L.campSetup;
+    const set = L.campSets[st.setId];
+    if (!L.sets || !set) return `<section class="camp card-panel"><p class="loading">Loading verses…</p></section>`;
+    st.groups = st.groups.filter((id) => set.groups.some((g) => g.id === id));
+    const all = !st.groups.length;
+    const progress = loadProgress(set.id);
+    const now = Date.now();
+    const verses = campVerses(set);
+    const recs = verses.map((v) => TR.recordFor(progress, v.ref));
+    const mastered = recs.filter((r) => r.level >= TR.MASTERED).length;
+    const due = recs.filter((r) => r.level > 0 && r.due <= now).length;
+    const fresh = recs.filter((r) => r.level === 0).length;
+    const streak = TR.currentStreak(store.get('bb:camp:streak', null));
+    const anyProgress = Object.keys(progress).length > 0;
+
+    const map = set.groups
+      .map((g) => {
+        const on = all || st.groups.includes(g.id);
+        const dots = g.verses
+          .map((v) => {
+            const lvl = TR.recordFor(progress, v.ref).level;
+            return `<button type="button" class="dot l${lvl}" data-act="dot" data-ref="${esc(v.ref)}" data-l="${lvl}" title="${esc(v.ref)} · ${esc(TR.LEVELS[lvl].name)}" aria-label="${esc(v.ref)}: ${esc(TR.LEVELS[lvl].name)}"></button>`;
+          })
+          .join('');
+        return `<div class="pm-group ${on ? '' : 'off'}"><div class="pm-name">${g.label ? `<em>${esc(g.label)}</em> ` : ''}${esc(g.name)}</div><div class="pm-dots">${dots}</div></div>`;
+      })
+      .join('');
+    const legend = TR.LEVELS.map((l, i) => `<span><i class="dot l${i}"></i>${esc(l.name)}</span>`).join('');
+
+    const setPicker =
+      L.sets.length > 1
+        ? `<div class="setup-block"><div class="field-label">Verse set</div><div class="set-list">${L.sets
+            .map((x) => `<button type="button" class="set-card ${x.id === set.id ? 'sel' : ''}" data-act="campSet" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><small>${esc(x.translation)}</small></button>`)
+            .join('')}</div></div>`
+        : '';
+
+    let nextUp = 'Start with a few new verses.';
+    if (due) nextUp = `${due} verse${due === 1 ? '' : 's'} ready for review.`;
+    else if (fresh && anyProgress) nextUp = `${fresh} new verse${fresh === 1 ? '' : 's'} to learn.`;
+    else if (!fresh && mastered === verses.length) nextUp = 'Every verse mastered! Keep them sharp.';
+    else if (anyProgress) nextUp = 'Keep climbing the ladder.';
+
+    return `
+      <section class="camp card-panel">
+        <div class="camp-ico">🏕️</div>
+        <h2>Training Camp</h2>
+        <p class="camp-sub">Solo practice with no timer and no scores. Learn each verse with its reference, one step at a time.</p>
+        <blockquote class="theme-verse"><p>“${esc(THEME.text)}”</p><cite>${esc(THEME.ref)}</cite></blockquote>
+        <div class="camp-stats">
+          <div><b>${mastered}<small>/${verses.length}</small></b><span>mastered</span></div>
+          <div><b>${due}</b><span>to review</span></div>
+          <div><b>🔥${streak}</b><span>day streak</span></div>
+        </div>
+        ${setPicker}
+        <div class="setup-block">
+          <div class="field-label">Which verses? <span class="muted">${verses.length} verses</span></div>
+          <div class="chips">
+            <button type="button" class="chip ${all ? 'sel' : ''}" data-act="campGroup" data-v="">All</button>
+            ${set.groups.map((g) => `<button type="button" class="chip ${st.groups.includes(g.id) ? 'sel' : ''}" data-act="campGroup" data-v="${esc(g.id)}">${g.label ? `<em>${esc(g.label)}</em>` : ''}${esc(g.name)} <small>${g.verses.length}</small></button>`).join('')}
+          </div>
+        </div>
+        <div class="setup-block">
+          <div class="field-label">Your progress</div>
+          <div class="pmap">${map}</div>
+          <div class="pm-legend">${legend}</div>
+        </div>
+        <div class="setup-block">
+          <div class="field-label">Prompts per round</div>
+          ${seg('size', [5, 10, 20], st.size).replace(/data-act="setup"/g, 'data-act="campSize"')}
+        </div>
+        <p class="next-up">${esc(nextUp)}</p>
+        <button class="btn btn-gold btn-xl" data-act="campStart">Start training 💪</button>
+        ${anyProgress ? `<button class="link small" data-act="campReset">Reset progress for this set</button>` : ''}
+        <button class="link" data-act="home">← Back</button>
+        <p class="copyright">${esc(set.copyright || '')}</p>
+      </section>`;
+  }
+
+  // ----- a round -----
+
+  function saveRound() {
+    const c = L.camp;
+    if (!c) return tabStore.del('bb:campRound');
+    tabStore.set('bb:campRound', { setId: c.setId, size: c.size, queue: c.queue, pos: c.pos, answered: !!c.answer, results: c.results, right: c.right, total: c.total, at: Date.now() });
+  }
+
+  function endRound() {
+    L.camp = null;
+    tabStore.del('bb:campRound');
+  }
+
+  function startRound() {
+    const st = L.campSetup;
+    const set = L.campSets[st.setId];
+    if (!set) return;
+    const verses = campVerses(set);
+    const queue = TR.planRound(verses, loadProgress(set.id), { size: st.size });
+    if (!queue.length) return toast('Pick some verses first.');
+    L.camp = { setId: set.id, size: st.size, queue, pos: 0, results: {}, right: 0, total: 0 };
+    nextPrompt();
+    sfx.go();
+    keepAwake();
+    go('drill');
+  }
+
+  function nextPrompt() {
+    const c = L.camp;
+    const set = L.campSets[c.setId];
+    const ref = c.queue[c.pos];
+    const verse = set.verses.find((v) => v.ref === ref);
+    const level = TR.recordFor(loadProgress(c.setId), ref).level;
+    c.prompt = TR.makePrompt(verse, level, set);
+    c.answer = null;
+    c.fill = c.prompt.type === 'cloze' ? c.prompt.blanks.map(() => null) : null;
+    c.entry = { book: null, text: '' };
+    saveRound();
+  }
+
+  /** Score an answer, save progress, and show the feedback. */
+  function submitAnswer(correct, detail = {}) {
+    const c = L.camp;
+    if (!c || c.answer) return;
+    const p = c.prompt;
+    const progress = loadProgress(c.setId);
+    const before = TR.recordFor(progress, p.ref);
+    const after = TR.applyResult(before, correct, Date.now());
+    progress[p.ref] = after;
+    saveProgress(c.setId, progress);
+    store.set('bb:camp:streak', TR.touchStreak(store.get('bb:camp:streak', null)));
+
+    const r = c.results[p.ref] || (c.results[p.ref] = { start: before.level, end: before.level, missed: false });
+    r.end = after.level;
+    if (!correct) r.missed = true;
+    c.total++;
+    if (correct) c.right++;
+    let again = false;
+    if (!correct) {
+      const q = TR.requeue(c.queue, c.pos, p.ref, { maxLen: c.size * 2 });
+      again = q.length > c.queue.length;
+      c.queue = q;
+    }
+    c.answer = Object.assign({ correct, before: before.level, after: after.level, ivl: after.ivl, again }, detail);
+    saveRound();
+
+    if (correct) {
+      sfx.correct();
+      window.Sound.vibrate([30, 40, 60]);
+      if (after.level >= TR.MASTERED && before.level < TR.MASTERED) {
+        setTimeout(() => { sfx.fanfare(); burst(120); }, 350);
+      } else if (after.level > before.level) {
+        setTimeout(() => sfx.place(), 350);
+      }
+    } else {
+      sfx.wrong();
+      window.Sound.vibrate([120, 60, 120]);
+    }
+    render();
+  }
+
+  function continueRound() {
+    const c = L.camp;
+    if (!c || !c.answer) return;
+    c.pos++;
+    if (c.pos >= c.queue.length) {
+      c.answer = null;
+      saveRound();
+      sfx.fanfare();
+      go('campDone');
+      return;
+    }
+    nextPrompt();
+    sfx.whoosh();
+    render();
+  }
+
+  function levelBadge(p) {
+    if (p.review) return `<div class="lvl-badge l5">⭐ Review · ${esc(DRILL_NAMES[p.type])}</div>`;
+    if (p.level === 0) return `<div class="lvl-badge l0">✨ New verse · ${esc(DRILL_NAMES[p.type])}</div>`;
+    return `<div class="lvl-badge l${p.level}">Level ${p.level} · ${esc(TR.LEVELS[p.level].name)}</div>`;
+  }
+
+  function viewDrill() {
+    const c = L.camp;
+    if (!c || !c.prompt) return `<section class="drill"><p class="loading">Loading…</p></section>`;
+    const p = c.prompt;
+    const pct = Math.round((100 * (c.pos + (c.answer ? 1 : 0))) / c.queue.length);
+    const top = `
+      <div class="drill-top">
+        <div class="drill-count">${Math.min(c.pos + 1, c.queue.length)} <span>of ${c.queue.length}</span></div>
+        <div class="drill-bar"><i style="width:${pct}%"></i></div>
+      </div>
+      ${levelBadge(p)}`;
+    return `<section class="drill ${c.answer ? 'answered' : ''} drill-${p.type}">${top}${c.answer ? feedbackHtml(c) : drillWork(c)}</section>`;
+  }
+
+  function drillWork(c) {
+    const p = c.prompt;
+    const set = L.campSets[c.setId];
+    if (p.type === 'pick-ref' || p.type === 'pick-verse') {
+      const reverse = p.type === 'pick-verse';
+      const prompt = reverse
+        ? `<div class="prompt ref-prompt"><div class="prompt-kicker">${DRILL_KICKERS[p.type]}</div><div class="prompt-text big-ref" data-fit data-max="46" data-min="20"><span>${refHtml(p.prompt)}</span></div></div>`
+        : `<div class="prompt"><div class="prompt-kicker">${DRILL_KICKERS[p.type]}</div><div class="prompt-text verse" data-fit data-max="28" data-min="12"><span>${esc(p.prompt)}</span></div></div>`;
+      const tiles = p.choices
+        .map((ch, i) => `<button class="tile t${i}" data-act="campPick" data-i="${i}" aria-label="${TILE_NAMES[i]}: ${esc(ch)}"><span class="t-ico">${ICONS[i]}</span><span class="t-text">${reverse ? esc(ch) : refHtml(ch)}</span></button>`)
+        .join('');
+      return `${prompt}<div class="tiles ${reverse ? 'snippets' : ''}">${tiles}</div>`;
+    }
+    if (p.type === 'cloze') {
+      return `<div id="drillWork" class="drill-work">${clozeWork(c, set)}</div>`;
+    }
+    return `
+      <div class="prompt"><div class="prompt-kicker">${DRILL_KICKERS.build}</div><div class="prompt-text verse" data-fit data-max="26" data-min="12"><span>${esc(p.text)}</span></div></div>
+      <div id="drillWork" class="drill-work">${buildWork(c)}</div>`;
+  }
+
+  function clozeWork(c, set) {
+    const p = c.prompt;
+    const used = new Set(c.fill.filter((x) => x != null));
+    const next = c.fill.indexOf(null);
+    const words = p.tokens
+      .map((t, i) => {
+        const k = p.blanks.indexOf(i);
+        if (k < 0) return esc(t.pre + t.word + t.post);
+        const f = c.fill[k];
+        const slot = f == null
+          ? `<button type="button" class="gap ${k === next ? 'next' : ''}" data-act="gapClear" data-k="${k}" aria-label="Gap ${k + 1}">&nbsp;</button>`
+          : `<button type="button" class="gap filled" data-act="gapClear" data-k="${k}" aria-label="${esc(p.bank[f])}, tap to clear">${esc(p.bank[f])}</button>`;
+        return `${esc(t.pre)}${slot}${esc(t.post)}`;
+      })
+      .join(' ');
+    const bank = p.bank
+      .map((w, i) => `<button type="button" class="wchip" data-act="chip" data-i="${i}" ${used.has(i) ? 'disabled' : ''}>${esc(w)}</button>`)
+      .join('');
+    return `
+      <div class="prompt cloze-card">
+        <div class="prompt-kicker">${DRILL_KICKERS.cloze}</div>
+        <div class="cloze-text">${words}</div>
+        <div class="prompt-ref">— ${refHtml(p.ref)} <small>${esc(translationOf(set, p.ref))}</small></div>
+      </div>
+      <div class="wbank">${bank}</div>
+      <button class="btn btn-gold btn-xl" data-act="checkCloze" ${next === -1 ? '' : 'disabled'}>Check ✓</button>`;
+  }
+
+  function buildWork(c) {
+    const p = c.prompt;
+    const e = c.entry;
+    const books = p.books.map((b) => `<button type="button" class="chip ${e.book === b ? 'sel' : ''}" data-act="book" data-v="${esc(b)}">${esc(b)}</button>`).join('');
+    const keys = ['1', '2', '3', '⌫', '4', '5', '6', ':', '7', '8', '9', '-', '0'];
+    const pad = keys.map((k) => `<button type="button" class="key ${/\d/.test(k) ? '' : 'sym'}" data-act="key" data-v="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('');
+    const ready = e.book && /^\d+:\d+(-\d+)?$/.test(e.text);
+    return `
+      <div class="book-chips">${books}</div>
+      <div class="ref-entry"><span class="re-book ${e.book ? '' : 'empty'}">${e.book ? esc(e.book) : 'Pick the book'}</span> <span class="re-num">${esc(e.text)}<i class="caret"></i></span></div>
+      <div class="keypad">${pad}<button type="button" class="key check btn-gold" data-act="checkBuild" ${ready ? '' : 'disabled'}>Check ✓</button></div>`;
+  }
+
+  /** Redraw only the working area (cloze or keypad), so taps don't replay the screen's entrance. */
+  function paintWork() {
+    const c = L.camp;
+    const el = $('#drillWork');
+    if (!c || !el) return render();
+    el.innerHTML = c.prompt.type === 'cloze' ? clozeWork(c, L.campSets[c.setId]) : buildWork(c);
+  }
+
+  function translationOf(set, ref) {
+    const v = set.verses.find((x) => x.ref === ref);
+    return (v && v.translation) || set.translation || '';
+  }
+
+  function daysText(ms) {
+    const d = Math.round(ms / (24 * 3600 * 1000));
+    return d <= 1 ? 'tomorrow' : `in ${d} days`;
+  }
+
+  function feedbackHtml(c) {
+    const a = c.answer;
+    const p = c.prompt;
+    const set = L.campSets[c.setId];
+    let title;
+    let sub;
+    if (a.correct) {
+      title = pick(CHEERS_RIGHT);
+      if (a.after >= TR.MASTERED && a.before < TR.MASTERED) sub = '🏆 Mastered! This verse is hidden in your heart.';
+      else if (p.review) sub = `⭐ Still sharp. It comes back for review ${daysText(a.ivl)}.`;
+      else sub = `⬆ Level ${a.after}: ${esc(TR.LEVELS[a.after].name)}`;
+    } else {
+      title = pick(CHEERS_WRONG);
+      sub = a.after < a.before ? `⬇ Back to level ${a.after}: ${esc(TR.LEVELS[a.after].name)}.` : 'Read it through once more.';
+      if (a.again) sub += ' It will come back this round.';
+    }
+    let yours = '';
+    if (!a.correct && a.picked != null) yours = `<div class="fb-yours">You picked: <b>${p.type === 'pick-ref' ? refHtml(a.picked) : esc(a.picked)}</b></div>`;
+    if (!a.correct && a.entered) yours = `<div class="fb-yours">You entered: <b>${esc(a.entered)}</b></div>`;
+    let verse = esc(p.text);
+    if (p.type === 'cloze') {
+      verse = p.tokens
+        .map((t, i) => {
+          const k = p.blanks.indexOf(i);
+          if (k < 0) return esc(t.pre + t.word + t.post);
+          const ok = a.filled && TR.norm(a.filled[k]) === TR.norm(t.word);
+          return `${esc(t.pre)}<mark class="${ok ? 'ok' : 'miss'}">${esc(t.word)}</mark>${!ok && a.filled ? ` <s>${esc(a.filled[k])}</s>` : ''}${esc(t.post)}`;
+        })
+        .join(' ');
+    }
+    const last = c.pos >= c.queue.length - 1;
+    return `
+      <div class="fb ${a.correct ? 'good' : 'bad'}">
+        <div class="fb-banner"><span class="fb-icon">${a.correct ? '✅' : '❌'}</span><div><div class="fb-title">${title}</div><div class="fb-sub">${sub}</div></div></div>
+        ${yours}
+        <div class="answer-card fb-card">
+          <div class="answer-ref">${refHtml(p.ref)} <small>${esc(translationOf(set, p.ref))}</small></div>
+          <div class="answer-verse">${verse}</div>
+        </div>
+        <button class="btn btn-gold btn-xl" data-act="campNext" autofocus>${last ? 'Finish round 🏁' : 'Continue ➜'}</button>
+      </div>`;
+  }
+
+  function viewCampDone() {
+    const c = L.camp;
+    if (!c) return `<section class="camp-done card-panel"><p class="loading">…</p></section>`;
+    const set = L.campSets[c.setId];
+    const progress = loadProgress(c.setId);
+    const refs = Object.keys(c.results);
+    const newlyMastered = refs.filter((r) => c.results[r].end >= TR.MASTERED && c.results[r].start < TR.MASTERED);
+    const masteredAll = campVerses(set).filter((v) => TR.recordFor(progress, v.ref).level >= TR.MASTERED).length;
+    const streak = TR.currentStreak(store.get('bb:camp:streak', null));
+    const rows = refs
+      .map((ref) => {
+        const r = c.results[ref];
+        const d = r.end - r.start;
+        const arrow = d > 0 ? `<span class="up">⬆${d}</span>` : d < 0 ? `<span class="down">⬇${-d}</span>` : '<span class="same">•</span>';
+        return `<div class="lc-row"><span class="dot l${r.end}"></span><span class="lc-ref">${refHtml(ref)}</span><span class="lc-lvl">${esc(TR.LEVELS[r.end].name)}</span>${arrow}</div>`;
+      })
+      .join('');
+    const missed = refs.filter((r) => c.results[r].missed);
+    const review = missed.length
+      ? `<div class="review"><h3>📖 Verses to review</h3>${missed
+          .map((ref) => {
+            const v = set.verses.find((x) => x.ref === ref);
+            return `<details class="rv"><summary>${esc(ref)}</summary><p>${esc(v ? v.text : '')} <small>${esc(translationOf(set, ref))}</small></p></details>`;
+          })
+          .join('')}</div>`
+      : `<div class="review perfect">🌟 No misses this round!</div>`;
+    return `
+      <section class="camp-done card-panel">
+        <div class="camp-ico">${newlyMastered.length ? '🏆' : '🏕️'}</div>
+        <h2>Round complete</h2>
+        ${newlyMastered.length ? `<p class="camp-sub gold">You mastered ${newlyMastered.length} verse${newlyMastered.length === 1 ? '' : 's'}!</p>` : ''}
+        <div class="camp-stats">
+          <div><b>${c.right}<small>/${c.total}</small></b><span>right</span></div>
+          <div><b>${masteredAll}</b><span>mastered</span></div>
+          <div><b>🔥${streak}</b><span>day streak</span></div>
+        </div>
+        <div class="lc-list">${rows}</div>
+        ${review}
+        <button class="btn btn-gold btn-xl" data-act="campStart">Keep training 💪</button>
+        <button class="btn btn-ghost btn-xl" data-act="toCamp">Back to camp</button>
+      </section>`;
+  }
+
+  Object.assign(actions, {
+    toCamp() {
+      endRound();
+      openCamp();
+    },
+    campSet(t) {
+      L.campSetup.setId = t.dataset.v;
+      L.campSetup.groups = [];
+      saveCampSetup();
+      sfx.tap();
+      openCamp();
+    },
+    campGroup(t) {
+      const set = L.campSets[L.campSetup.setId];
+      const v = t.dataset.v;
+      if (!v) L.campSetup.groups = [];
+      else {
+        const g = new Set(L.campSetup.groups);
+        g.has(v) ? g.delete(v) : g.add(v);
+        L.campSetup.groups = g.size === set.groups.length ? [] : [...g];
+      }
+      saveCampSetup();
+      sfx.tap();
+      rerenderKeepScroll();
+    },
+    campSize(t) {
+      L.campSetup.size = +t.dataset.v;
+      saveCampSetup();
+      sfx.tap();
+      rerenderKeepScroll();
+    },
+    dot(t) {
+      toast(`${t.dataset.ref} · ${TR.LEVELS[+t.dataset.l].name}`);
+    },
+    campReset() {
+      const set = L.campSets[L.campSetup.setId];
+      if (!set || !confirm(`Reset all your Training Camp progress for ${set.name}?`)) return;
+      store.del(progressKey(set.id));
+      rerenderKeepScroll();
+    },
+    campStart() {
+      startRound();
+    },
+    campPick(t) {
+      const c = L.camp;
+      if (!c || c.answer) return;
+      const i = +t.dataset.i;
+      const correct = i === c.prompt.correctIndex;
+      submitAnswer(correct, { picked: c.prompt.choices[i] });
+    },
+    chip(t) {
+      const c = L.camp;
+      const k = c.fill.indexOf(null);
+      if (k < 0) return;
+      c.fill[k] = +t.dataset.i;
+      sfx.tap();
+      paintWork();
+    },
+    gapClear(t) {
+      const c = L.camp;
+      const k = +t.dataset.k;
+      if (c.fill[k] == null) return;
+      c.fill[k] = null;
+      sfx.tap();
+      paintWork();
+    },
+    checkCloze() {
+      const c = L.camp;
+      if (!c || c.answer || c.fill.includes(null)) return;
+      const filled = c.fill.map((i) => c.prompt.bank[i]);
+      submitAnswer(TR.checkCloze(c.prompt, filled), { filled });
+    },
+    book(t) {
+      L.camp.entry.book = t.dataset.v;
+      sfx.tap();
+      paintWork();
+    },
+    key(t) {
+      typeKey(t.dataset.v);
+    },
+    checkBuild() {
+      const c = L.camp;
+      if (!c || c.answer) return;
+      const e = c.entry;
+      if (!e.book || !/^\d+:\d+(-\d+)?$/.test(e.text)) return;
+      submitAnswer(TR.checkBuild(c.prompt, e), { entered: `${e.book} ${e.text}` });
+    },
+    campNext() {
+      continueRound();
+    },
+  });
+
+  /** One key on the reference keypad: digits, then ":" once, then "-" once. */
+  function typeKey(k) {
+    const c = L.camp;
+    if (!c || c.answer || c.prompt.type !== 'build') return;
+    let t = c.entry.text;
+    if (k === '⌫') t = t.slice(0, -1);
+    else if (/\d/.test(k)) { if (t.length < 9 && !/^0$|[:-]0$/.test(t)) t += k; }
+    else if (k === ':') { if (/^\d+$/.test(t)) t += ':'; }
+    else if (k === '-') { if (/^\d+:\d+$/.test(t)) t += '-'; }
+    if (t === c.entry.text) return;
+    c.entry.text = t;
+    sfx.tap();
+    paintWork();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const c = L.camp;
+    if (L.view !== 'drill' || !c || !c.prompt) return;
+    if (e.target.closest('input, textarea')) return;
+    // Enter or Space on a focused button already clicks it.
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('button')) return;
+    if (c.answer) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); continueRound(); }
+      return;
+    }
+    const p = c.prompt;
+    let handled = true;
+    if ((p.type === 'pick-ref' || p.type === 'pick-verse') && /^[1-4]$/.test(e.key)) {
+      const t = $(`.tile[data-i="${+e.key - 1}"]`, app);
+      if (t) actions.campPick(t);
+    } else if (p.type === 'build' && /^[\d:-]$/.test(e.key)) typeKey(e.key);
+    else if (p.type === 'build' && e.key === 'Backspace') typeKey('⌫');
+    else if (p.type === 'build' && e.key === 'Enter') actions.checkBuild();
+    else if (p.type === 'cloze' && e.key === 'Enter') actions.checkCloze();
+    else handled = false;
+    // The feedback's Continue button takes focus: stop this same key from pressing it.
+    if (handled) e.preventDefault();
+  });
+
+  /** A reload (or the phone discarding the page) mid-round picks the round up again. */
+  function restoreRound() {
+    const saved = tabStore.get('bb:campRound', null);
+    if (!saved || L.session || urlCode || !(Date.now() - (saved.at || 0) < SESSION_MAX_MS)) return;
+    L.view = 'camp';
+    loadCampSet(saved.setId)
+      .then(() => {
+        if (L.view !== 'camp') return;
+        L.camp = Object.assign({}, saved);
+        if (L.camp.answered) L.camp.pos++; // that answer is already saved: move on
+        if (L.camp.pos >= L.camp.queue.length) return go('campDone');
+        nextPrompt();
+        go('drill');
+      })
+      .catch(() => { endRound(); go('home'); });
+  }
+  restoreRound();
 
   app.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');

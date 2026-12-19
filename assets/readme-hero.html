@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- Source for docs/hero.jpg (README banner). Real screenshots live in assets/hero/.
+     Open at 1600x900 and screenshot at 2x to regenerate. -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; }
+  body {
+    background: radial-gradient(110% 90% at 50% 10%, #2a2f8f 0%, #141a52 45%, #070a24 100%);
+    font-family: 'Nunito', sans-serif; color: #fff; position: relative;
+  }
+  .glow { position: absolute; border-radius: 50%; filter: blur(110px); }
+  .g1 { width: 640px; height: 640px; background: #4b3cd6; left: -220px; top: -220px; opacity: .45; }
+  .g2 { width: 620px; height: 620px; background: #c48a10; right: -240px; bottom: -260px; opacity: .32; }
+  .g3 { width: 900px; height: 360px; background: #6f7cff; left: 350px; top: 330px; opacity: .22; }
+  .rays { position: absolute; left: 50%; top: 470px; width: 1800px; height: 1800px; margin: -900px 0 0 -900px;
+    background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.045) 0 6deg, transparent 6deg 18deg);
+    -webkit-mask: radial-gradient(circle, #000 0, transparent 62%); mask: radial-gradient(circle, #000 0, transparent 62%); }
+
+  /* title */
+  .title { position: absolute; top: 34px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 26px; z-index: 5; }
+  .shield { width: 118px; filter: drop-shadow(0 10px 24px rgba(255, 200, 60, .45)); }
+  h1 { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 112px; line-height: 1; letter-spacing: .01em; white-space: nowrap; }
+  h1 .a { color: #fff; text-shadow: 0 7px 0 #2b2f86; }
+  h1 .b { background: linear-gradient(180deg, #fff0b3, #ffd34d 50%, #e8a317); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 7px 0 #8a5a00); }
+  .tag { position: absolute; top: 172px; left: 0; right: 0; text-align: center; font-size: 25px; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; color: #c9d0ff; z-index: 5; }
+  .tag b { color: #ffd34d; }
+
+  /* TV */
+  .tv { position: absolute; left: 50%; top: 240px; width: 900px; margin-left: -450px; z-index: 2; }
+  .bezel { padding: 16px; border-radius: 24px; background: linear-gradient(160deg, #3a3f6e, #12152e 60%); box-shadow: 0 0 0 2px #4a5090 inset, 0 40px 80px rgba(0,0,0,.6), 0 0 120px rgba(110,124,255,.35); }
+  .bezel img { display: block; width: 100%; border-radius: 10px; }
+  .stand { width: 200px; height: 38px; margin: 0 auto; background: linear-gradient(#262a52, #11142c); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
+  .foot { width: 340px; height: 12px; margin: 0 auto; border-radius: 8px; background: #1b1f44; box-shadow: 0 16px 30px rgba(0,0,0,.6); }
+
+  /* phones */
+  .phone { position: absolute; width: 232px; padding: 9px; border-radius: 40px; z-index: 4;
+    background: linear-gradient(150deg, #5a5f8e, #1a1d3a 45%, #0b0d1e); box-shadow: 0 0 0 2px #7076b0 inset, 0 30px 60px rgba(0,0,0,.65); }
+  .phone img { display: block; width: 100%; border-radius: 32px; }
+  .phone::before { content: ''; position: absolute; top: 17px; left: 50%; width: 70px; height: 20px; margin-left: -35px; background: #05060f; border-radius: 12px; z-index: 1; }
+  .p1 { left: 40px;   top: 300px; transform: rotate(-13deg); }
+  .p2 { left: 236px;  top: 392px; transform: rotate(-5deg); z-index: 6; }
+  .p3 { right: 236px; top: 392px; transform: rotate(5deg); z-index: 6; }
+  .p4 { right: 40px;  top: 300px; transform: rotate(13deg); }
+
+  /* floating tiles */
+  .t { position: absolute; padding: 10px 18px; border-radius: 14px; font-weight: 900; font-size: 24px; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); white-space: nowrap; z-index: 3; }
+  .t0 { background: #e5484d; box-shadow: 0 5px 0 #9e1f2a; }
+  .t1 { background: #3e63dd; box-shadow: 0 5px 0 #1f3a99; }
+  .t2 { background: #e89a12; box-shadow: 0 5px 0 #9a6200; }
+  .t3 { background: #27a567; box-shadow: 0 5px 0 #146b40; outline: 4px solid #fff; outline-offset: 3px; }
+  .soft { opacity: .55; filter: blur(1.5px); transform: scale(.8); }
+
+  .badge { position: absolute; z-index: 7; padding: 12px 22px; border-radius: 999px; font-weight: 900; font-size: 26px;
+    background: linear-gradient(180deg, #ffe08a, #e8a317); color: #3b2500; box-shadow: 0 6px 0 #8a5a00, 0 18px 40px rgba(0,0,0,.5); }
+  .confetti i { position: absolute; width: 10px; height: 18px; border-radius: 2px; z-index: 8; }
+</style></head>
+<body>
+  <div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+  <div class="rays"></div>
+
+  <div class="title">
+    <svg class="shield" viewBox="0 0 120 120">
+      <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0a21a"/></linearGradient></defs>
+      <path d="M60 8l40 15v29c0 26-17 48-40 58C37 100 20 78 20 52V23z" fill="url(#sg)" stroke="#7a5200" stroke-width="3"/>
+      <path d="M60 18l31 11.5v23c0 20-13 37.5-31 45.5-18-8-31-25.5-31-45.5v-23z" fill="#1b2160"/>
+      <rect x="55" y="32" width="10" height="52" rx="2" fill="#ffe08a"/>
+      <rect x="42" y="45" width="36" height="10" rx="2" fill="#ffe08a"/>
+    </svg>
+    <h1><span class="a">Bible </span><span class="b">Battle</span></h1>
+  </div>
+  <div class="tag">The memory verse showdown · <b>one big screen</b> · everyone's phone · no app</div>
+
+  <span class="t t1" style="left:120px; top:228px; transform: rotate(-8deg)">James 1:22</span>
+  <span class="t t0 soft" style="left:300px; top:210px">Joshua 1:8</span>
+  <span class="t t2" style="right:130px; top:226px; transform: rotate(7deg)">Romans 12:2</span>
+  <span class="t t3" style="right:560px; top:820px; transform: rotate(-2deg)">John 3:16 ✓</span>
+  <span class="t t1 soft" style="right:320px; top:205px">Psalm 119:11</span>
+
+  <div class="tv">
+    <div class="bezel"><img src="hero/tv-question.jpg"></div>
+    <div class="stand"></div><div class="foot"></div>
+  </div>
+
+  <div class="phone p1"><img src="hero/join.jpg"></div>
+  <div class="phone p2"><img src="hero/question.jpg"></div>
+  <div class="phone p3"><img src="hero/reveal.jpg"></div>
+  <div class="phone p4"><img src="hero/podium.jpg"></div>
+
+  <div class="badge" style="left:520px; top:792px; transform: rotate(-3deg)">🔥 3 in a row!</div>
+
+  <div class="confetti" id="cf"></div>
+  <script>
+    // Deterministic confetti so the render is repeatable.
+    let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const colors = ['#e5484d', '#3e63dd', '#e89a12', '#27a567', '#ffd34d', '#b78cff', '#fff'];
+    const cf = document.getElementById('cf');
+    for (let i = 0; i < 70; i++) {
+      const el = document.createElement('i');
+      const x = r() * 1600, y = r() * 900;
+      if ((x > 330 && x < 1270 && y > 230 && y < 760) || (y > 150 && y < 215) || (y < 150 && x > 430 && x < 1180)) continue; // keep the TV clear
+      el.style.cssText = `left:${x}px;top:${y}px;background:${colors[i % colors.length]};transform:rotate(${r() * 360}deg) scale(${0.5 + r() * 0.8});opacity:${0.55 + r() * 0.45}`;
+      cf.appendChild(el);
+    }
+  </script>
+</body></html>

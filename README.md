@@ -1,10 +1,95 @@
-# ⚔️ Bible Battle
+<p align="center">
+  <a href="https://biblebattle.app"><img src="docs/hero.jpg" alt="Bible Battle: a TV showing a memory verse question, surrounded by phones showing the join screen, answer tiles, a correct-answer streak and the final podium" width="100%"></a>
+</p>
 
-A fast, free, Kahoot-style multiplayer game for learning Bible memory verses. Players use their phones in the browser. There's no app to install and no accounts.
+<h3 align="center">The memory verse showdown for your whole group.</h3>
 
-Each round shows a verse and four real references from the set. Tap the right one before time runs out: the faster you answer, the more points you get.
+<p align="center">
+  One big screen. Everyone's phone. No app, no accounts, no cost.
+</p>
 
-## Run it
+<p align="center">
+  <a href="https://biblebattle.app"><img src="https://img.shields.io/badge/%E2%96%B6%EF%B8%8F%20Play%20now-biblebattle.app-ffd34d?style=for-the-badge&labelColor=141a52" alt="Play now at biblebattle.app"></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3e63dd" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A518-27a567" alt="Node 18 or newer">
+  <img src="https://img.shields.io/badge/build%20step-none-e89a12" alt="No build step">
+  <img src="https://img.shields.io/badge/players-phones%20in%20a%20browser-e5484d" alt="Players use phones in a browser">
+</p>
+
+---
+
+**Bible Battle** is a fast, free party quiz game for learning Bible memory verses. The host puts a verse on the screen, and everyone races to tap its reference on their phone. Faster answers score more, streaks earn bonuses, and the game ends on a podium with confetti. Then each player gets a list of the verses they missed, so the game also works as review.
+
+It was built for small groups, youth nights, men's and women's groups, Sunday school and family game night. Anyone with a TV and a few phones can play.
+
+## 🎮 How it plays
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screen-join.jpg" alt="Join screen with a name and avatar picker"><br><b>1. Join</b><br><sub>Scan the QR code or type the 4-letter code, then pick a name and avatar.</sub></td>
+    <td align="center" width="25%"><img src="docs/screen-question.jpg" alt="Question screen with a verse and four colored answer tiles"><br><b>2. Name that reference</b><br><sub>Read the verse and tap the right reference before time runs out.</sub></td>
+    <td align="center" width="25%"><img src="docs/screen-reveal.jpg" alt="Correct answer screen showing points and a 3-in-a-row streak"><br><b>3. Score and streak</b><br><sub>Faster answers score more, and a streak adds a bonus.</sub></td>
+    <td align="center" width="25%"><img src="docs/screen-podium.jpg" alt="Final podium with player stats"><br><b>4. Podium</b><br><sub>Confetti, your stats, and the verses to review.</sub></td>
+  </tr>
+</table>
+
+1. **The host** opens [biblebattle.app](https://biblebattle.app) and picks a verse set, which verses to use, how many questions, and how many seconds each.
+   - 📺 **Big screen:** put the host screen on a TV or projector, and everyone plays on their phones.
+   - 📱 **I'm playing too:** if there's no big screen, the host runs the game from their own phone and plays along.
+2. **Players** scan the QR code or enter the code at biblebattle.app.
+3. **Each question:** a correct answer is worth 500–1000 points depending on speed. Each answer in a correct streak adds +100 more, up to +500. The last question can be worth double.
+4. **Between questions:** everyone sees the full verse again, then the leaderboard.
+5. **At the end:** a podium, each player's accuracy, speed and best streak, and a **Verses to review** list.
+
+<p align="center">
+  <img src="docs/screen-tv-lobby.jpg" alt="Big-screen lobby with a join code, a QR code and six players" width="49%">
+  <img src="docs/screen-tv-podium.jpg" alt="Big-screen podium and final standings" width="49%">
+</p>
+
+## ✨ Features
+
+- **Nothing to install:** it runs in any phone browser, with no accounts, no ads and no tracking.
+- **Wrong answers get sneakier:** they're always real references from the same set, and as the game goes on they come from the same book, then the same chapter, then nearby verses. References that overlap the answer are never used.
+- **Mix it up:** optional reverse questions, like "Which verse is Luke 4:13?"
+- **Auto-advance:** the game can move on after each reveal without the host tapping Next.
+- **Built for real rooms:** players who reload or lose signal rejoin automatically with their score. If the host drops, another player can keep the game going until the host returns.
+- **Sound with no audio files:** music and effects are synthesized in the browser.
+- **Open source:** run your own copy and add your own verse sets ([see below](#adding-your-own-verse-sets)).
+
+## 📖 Included verses
+
+The game comes with the **Every Man A Warrior** memory verses (52 verses across 4 books). The host can play all of them or pick just the books their group is working on.
+
+**More verse sets are on the way.** Have a set your group memorizes? [Open an issue](https://github.com/TroyWolf/BibleBattle/issues) and tell us about it.
+
+<details>
+<summary><b>About the included Every Man A Warrior set</b></summary>
+<br>
+
+[data/sets/emaw.json](data/sets/emaw.json) follows the official verse packs from [Every Man A Warrior](https://everymanawarrior.com/resources/downloads.html), with one group per book:
+
+| Book | Title | Verses |
+|------|-------|--------|
+| 1 | Walking with God | 7 |
+| 2 | Marriage and Raising Children | 13 |
+| 3 | Money, Sex, Work, Hard Times, and Making Your Life Count | 9 |
+| 4 | Every Man A Pure Warrior | 23 |
+
+The text matches the wording printed on the cards, so players see what they memorized. Books 1–3 mostly use the 1984 NIV, and Book 4 uses the current NIV. A few cards use another translation and carry their own `translation` label: 1 Peter 3:7 (NASB), Romans 6:23 (NASB) and Proverbs 22:7 (RSV).
+
+A few verses differ from a plain copy of the cards:
+- **Proverbs 17:6** has no card of its own; it's cited on Book 2's "Three Biblical principles for raising children" card, so it uses the NIV text.
+- **Proverbs 18:21** is shortened on its card, and the game shows the shortened version.
+- **Card typos:** obvious ones were corrected, e.g. "Give portion" → "Give portions" in Ecclesiastes 11:2.
+
+</details>
+
+## 🛠️ Run it yourself
+
+You need Node 18 or newer.
 
 ```bash
 npm install
@@ -13,47 +98,11 @@ npm run dev        # restarts on file changes
 npm test           # unit tests + a full simulated game with bot players
 ```
 
-On startup the server prints the address phones on your Wi-Fi can use, e.g. `http://192.168.1.20:3000`. When the host screen is open on `localhost`, the lobby's QR code and "Join at" text show this LAN address automatically.
+On startup the server prints an address that phones on your Wi-Fi can use, e.g. `http://192.168.1.20:3000`. When the host screen is open on `localhost`, the lobby's QR code and "Join at" text use that address automatically.
 
-### Deploying
+### Adding your own verse sets
 
-The app is a single Node process (Express + Socket.IO) that keeps games in memory. Any host that runs `npm start` and supports WebSockets will work: Render, Fly.io, Railway, a VPS. It reads these environment variables:
-
-| Variable     | Purpose                                                                    |
-|--------------|----------------------------------------------------------------------------|
-| `PORT`       | Port to listen on (default 3000)                                           |
-| `PUBLIC_URL` | Optional public base URL for join links and QR codes, e.g. `https://biblebattle.example.com` |
-| `EMPTY_ROOM_MS` | How long a game stays open with nobody connected, so a host who switched apps can come back (default 300000) |
-| `LOBBY_DROP_MS` | How long a player who drops in the lobby keeps their seat (default 90000) |
-| `HOST_HANDOFF_MS` | How long a dropped host keeps sole control before a connected player can run the game (default 20000). The host takes control back on return. |
-
-Run **one instance**: game state lives in that process's memory.
-
-### Link preview card
-
-Shared links unfurl with a title, description and a 1200×630 image ([public/og-image.jpg](public/og-image.jpg)).
-- **Absolute URLs:** the server fills them into [public/index.html](public/index.html) from `PUBLIC_URL`, or from the request's host, so set `PUBLIC_URL` in production.
-- **Editing the image:** change [assets/og-image.html](assets/og-image.html), then open it at 1200×630 and screenshot it.
-
-## How to play
-
-1. **Host** picks a verse set, which verses, how many questions, and how many seconds each.
-   - 📺 **Big screen**: put the host screen on a TV or projector; everyone plays on phones.
-   - 📱 **I'm playing too**: no big screen; the host plays along from their phone.
-2. **Players** scan the QR code or enter the 4-letter code, then choose a name and avatar.
-3. **Each question**: a correct answer scores 500–1000 points depending on speed. Each answer in a correct streak adds a +100 bonus, up to +500. The last question can be worth double.
-4. **After each question**: everyone sees the full verse again, then a leaderboard.
-5. **At the end**: a podium with confetti, then each player's stats and a **Verses to review** list of the verses they missed.
-
-Optional extras:
-- **Mix it up** adds reverse questions: "Which verse is Luke 4:13?"
-- **Auto-advance** moves on after each reveal without the host tapping Next.
-
-If a player reloads or drops, they rejoin automatically with their score. The host can also reload and keep control of the game.
-
-## Adding a verse set
-
-Drop a JSON file in [data/sets/](data/sets/). It shows up in the host's set picker automatically.
+When you run your own copy, you can add verse sets. Drop a JSON file in [data/sets/](data/sets/). It shows up in the host's set picker automatically.
 
 ```json
 {
@@ -68,39 +117,28 @@ Drop a JSON file in [data/sets/](data/sets/). It shows up in the host's set pick
 }
 ```
 
-Rules:
 - References must look like `Book Chapter:Verse` or `Book Chapter:Start-End`.
 - A set needs at least 4 non-overlapping references.
-- `npm test` checks every set file for these rules.
+- Optional fields: a group's `label` (e.g. "Book 1") is shown above its title in the picker, and a verse's `translation` overrides the set's default.
+- `npm test` checks every set file against these rules.
 
-Wrong answers are always real references from the same set. As the game goes on, they get sneakier: same book, same chapter, or close verse numbers. References that overlap the answer (e.g. 1 Corinthians 6:20 vs 6:18-20) are never used as wrong answers.
+Please include the translation's copyright notice in `copyright`, and stay within the publisher's quotation limits.
 
-## About the EMAW verses
+### Deploying
 
-[data/sets/emaw.json](data/sets/emaw.json) follows the official EMAW verse packs from [everymanawarrior.com](https://everymanawarrior.com/resources/downloads.html). It has one group per book:
+The app is a single Node process (Express + Socket.IO) that keeps games in memory. Any host that runs `npm start` and supports WebSockets will work, such as Render, Fly.io, Railway or a VPS. Run **one instance**, because game state lives in that process's memory.
 
-| Book | Title | Verses |
-|------|-------|--------|
-| 1 | Walking with God | 7 |
-| 2 | Marriage and Raising Children | 13 |
-| 3 | Money, Sex, Work, Hard Times, and Making Your Life Count | 9 |
-| 4 | Every Man A Pure Warrior | 23 |
+| Variable          | Purpose |
+|-------------------|---------|
+| `PORT`            | Port to listen on (default `3000`). |
+| `PUBLIC_URL`      | Public base URL for join links, QR codes and link previews, e.g. `https://biblebattle.app`. Set this in production. |
+| `EMPTY_ROOM_MS`   | How long a game stays open with nobody connected, so a host who switched apps can come back (default `300000`). |
+| `LOBBY_DROP_MS`   | How long a player who drops in the lobby keeps their seat (default `90000`). |
+| `HOST_HANDOFF_MS` | How long a dropped host keeps sole control before a connected player can run the game (default `20000`). The host takes control back on return. |
 
-The verse text matches the wording printed on the cards, so players see what they memorized:
-- **Books 1–3:** mostly the 1984 NIV.
-- **Book 4:** the current NIV.
-- **Exceptions:** a few cards use another translation and carry their own `translation` label. These are 1 Peter 3:7 (NASB), Romans 6:23 (NASB) and Proverbs 22:7 (RSV).
+**Link preview card:** shared links unfurl with a 1200×630 image ([public/og-image.jpg](public/og-image.jpg)). To change it, edit [assets/og-image.html](assets/og-image.html), open it at 1200×630 and screenshot it. The README banner is made the same way from [assets/readme-hero.html](assets/readme-hero.html).
 
-A few verses differ from a simple card copy:
-- **Proverbs 17:6** has no card of its own; it's cited on Book 2's "Three Biblical principles for raising children" card. It uses the NIV text.
-- **Proverbs 18:21** is shortened on its card, and the game shows the shortened version.
-- **Card typos:** obvious ones were corrected, e.g. "Give portion" → "Give portions" in Ecclesiastes 11:2.
-
-Two optional fields describe groups and verses:
-- `label` (e.g. "Book 1") is shown above each group's title in the host's picker.
-- `translation` on a verse overrides the set's default translation label.
-
-## Project layout
+### Project layout
 
 ```
 server.js            Express + Socket.IO wiring, QR codes, join URLs
@@ -112,5 +150,16 @@ src/sets.js          Loads data/sets/*.json, parses references
 public/              The client: plain HTML/CSS/JS, no build step
   app.js             Screens, socket handling, animations, confetti
   sound.js           Synthesized sound effects and music (no audio files)
+data/sets/           Verse sets (one JSON file each)
 test/                node:test unit tests and full-game simulations
 ```
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome. More verse sets are planned, so suggestions and new sets are especially welcome. Please run `npm test` before you open a PR.
+
+## 📜 License
+
+The code is released under the [MIT License](LICENSE).
+
+The Scripture text in [data/sets/](data/sets/) is **not** covered by that license; it belongs to its publishers. Each set file has the notice in its `copyright` field, and the app shows it on screen.

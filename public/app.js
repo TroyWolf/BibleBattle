@@ -345,10 +345,14 @@
     if (L.view !== 'game') {
       const html = { home: viewHome, join: viewJoin, profile: viewProfile, setup: viewSetup, message: viewMessage, camp: viewCamp, drill: viewDrill, campDone: viewCampDone }[L.view]();
       app.innerHTML = html;
-      app.className = `view-${L.view}`;
+      // Re-renders within the same view (picking chips, toggles) shouldn't replay the enter animation.
+      const same = L.view === L.renderedView;
+      L.renderedView = L.view;
+      app.className = `view-${L.view}${same ? ' stay' : ''}`;
       afterRender();
       return;
     }
+    L.renderedView = 'game';
     const s = L.S;
     if (!s) return;
     const key = keyFor(s);
@@ -1106,7 +1110,7 @@
       if (k === 'mode') L.setup.autoAdvance = null;
       store.set('bb:setup', L.setup);
       sfx.tap();
-      rerenderKeepScroll();
+      rerenderKeepScroll(t);
     },
     setupToggle(t) {
       readNameIfPresent();
@@ -1119,7 +1123,7 @@
       }
       store.set('bb:setup', L.setup);
       sfx.tap();
-      rerenderKeepScroll();
+      rerenderKeepScroll(t);
     },
     group(t) {
       readNameIfPresent();
@@ -1133,7 +1137,7 @@
       }
       store.set('bb:setup', L.setup);
       sfx.tap();
-      rerenderKeepScroll();
+      rerenderKeepScroll(t);
     },
     async create(t) {
       const st = L.setup;
@@ -1221,10 +1225,14 @@
     if (el) { L.profile.name = el.value; store.set('bb:profile', L.profile); }
   }
 
-  function rerenderKeepScroll() {
+  function rerenderKeepScroll(tapped) {
     const y = window.scrollY;
+    const sel = tapped && ['act', 'k', 'v'].filter((n) => tapped.dataset[n] != null).map((n) => `[data-${n}="${CSS.escape(tapped.dataset[n])}"]`).join('');
     render();
     window.scrollTo(0, y);
+    // The tapped button was replaced by the re-render: pop its replacement instead.
+    const el = sel && $(sel, app);
+    if (el) el.classList.add('tapped');
   }
 
   // ---------- Training Camp (solo practice, all in the browser) ----------
@@ -1652,13 +1660,13 @@
       }
       saveCampSetup();
       sfx.tap();
-      rerenderKeepScroll();
+      rerenderKeepScroll(t);
     },
     campSize(t) {
       L.campSetup.size = +t.dataset.v;
       saveCampSetup();
       sfx.tap();
-      rerenderKeepScroll();
+      rerenderKeepScroll(t);
     },
     dot(t) {
       toast(`${t.dataset.ref} · ${TR.LEVELS[+t.dataset.l].name}`);

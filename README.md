@@ -57,31 +57,11 @@ It was built for small groups, youth nights, men's and women's groups, Sunday sc
 - **Auto-advance:** the game can move on after each reveal without the host tapping Next.
 - **Built for real rooms:** players who reload or lose signal rejoin automatically with their score. If the host drops, another player can keep the game going until the host returns.
 - **Sound with no audio files:** music and effects are synthesized in the browser.
-- **Your own verses:** add a JSON file and it shows up in the set picker.
+- **Open source:** run your own copy and add your own verse sets ([see below](#adding-your-own-verse-sets)).
 
-## 📖 Bring your own verses
+## 📖 Included verses
 
-Drop a JSON file in [data/sets/](data/sets/). It shows up in the host's set picker automatically.
-
-```json
-{
-  "id": "romans-road",
-  "name": "Romans Road",
-  "description": "Short description for the picker.",
-  "translation": "NIV",
-  "copyright": "Copyright notice shown in the app",
-  "groups": [
-    { "id": "main", "name": "All", "verses": [ { "ref": "Romans 3:23", "text": "..." } ] }
-  ]
-}
-```
-
-- References must look like `Book Chapter:Verse` or `Book Chapter:Start-End`.
-- A set needs at least 4 non-overlapping references.
-- Optional fields: a group's `label` (e.g. "Book 1") is shown above its title in the picker, and a verse's `translation` overrides the set's default.
-- `npm test` checks every set file against these rules.
-
-Please include the translation's copyright notice in `copyright`, and stay within the publisher's quotation limits.
+The game comes with the **Every Man A Warrior** memory verses (52 verses across 4 books). The host can play all of them or pick just the books their group is working on.
 
 <details>
 <summary><b>About the included Every Man A Warrior set</b></summary>
@@ -117,6 +97,30 @@ npm test           # unit tests + a full simulated game with bot players
 ```
 
 On startup the server prints an address that phones on your Wi-Fi can use, e.g. `http://192.168.1.20:3000`. When the host screen is open on `localhost`, the lobby's QR code and "Join at" text use that address automatically.
+
+### Adding your own verse sets
+
+When you run your own copy, you can add verse sets. Drop a JSON file in [data/sets/](data/sets/). It shows up in the host's set picker automatically.
+
+```json
+{
+  "id": "romans-road",
+  "name": "Romans Road",
+  "description": "Short description for the picker.",
+  "translation": "NIV",
+  "copyright": "Copyright notice shown in the app",
+  "groups": [
+    { "id": "main", "name": "All", "verses": [ { "ref": "Romans 3:23", "text": "..." } ] }
+  ]
+}
+```
+
+- References must look like `Book Chapter:Verse` or `Book Chapter:Start-End`.
+- A set needs at least 4 non-overlapping references.
+- Optional fields: a group's `label` (e.g. "Book 1") is shown above its title in the picker, and a verse's `translation` overrides the set's default.
+- `npm test` checks every set file against these rules.
+
+Please include the translation's copyright notice in `copyright`, and stay within the publisher's quotation limits.
 
 ### Deploying
 

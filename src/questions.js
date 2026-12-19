@@ -1,5 +1,10 @@
+/* Question building and distractor selection. Shared by the server and the browser (global BBQuestions). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./refs'));
+  else root.BBQuestions = factory(root.BBRefs);
+})(typeof self !== 'undefined' ? self : this, function (refs) {
 'use strict';
-const { overlaps } = require('./sets');
+const { overlaps } = refs;
 
 function shuffle(arr, rng = Math.random) {
   const a = arr.slice();
@@ -99,4 +104,5 @@ function buildQuestions(set, { groups, count, mix = false }, rng = Math.random) 
   });
 }
 
-module.exports = { buildQuestions, pickDistractors, similarity, shuffle, snippet };
+return { buildQuestions, pickDistractors, similarity, shuffle, snippet };
+});

@@ -7,7 +7,10 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { Rooms } = require('./src/rooms');
-const { listSets } = require('./src/sets');
+const { listSets, getSet } = require('./src/sets');
+
+// Pure modules the browser shares with the server (Training Camp runs client-side).
+const SHARED_LIBS = new Set(['refs', 'questions', 'training']);
 
 function lanAddress() {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -54,6 +57,21 @@ function createServer({ port = 3000 } = {}) {
   app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '1h' }));
 
   app.get('/api/sets', (req, res) => res.json(listSets()));
+
+  // A whole verse set, for solo Training Camp in the browser.
+  app.get('/api/sets/:id', (req, res) => {
+    const set = getSet(String(req.params.id));
+    if (!set) return res.status(404).json({ error: 'Unknown verse set.' });
+    const { verses, ...raw } = set; // the raw file shape: groups with their verses
+    res.set('Cache-Control', 'public, max-age=3600').json(raw);
+  });
+
+  app.get('/lib/:name.js', (req, res) => {
+    const name = String(req.params.name);
+    if (!SHARED_LIBS.has(name)) return res.status(404).end();
+    res.type('application/javascript').set('Cache-Control', 'public, max-age=3600');
+    res.sendFile(path.join(__dirname, 'src', `${name}.js`));
+  });
 
   app.get('/api/join-url/:code', (req, res) => {
     const code = String(req.params.code).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);

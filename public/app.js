@@ -108,6 +108,7 @@
     campSetup: Object.assign({ setId: 'emaw', groups: [], size: 10 }, store.get('bb:campSetup', {})),
     campSets: {}, // full verse sets by id, prepared by BBTraining
     camp: null, // the round in progress
+    installPrompt: null, // the browser's saved install prompt, when it offers one
   };
   const urlCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   L.session = initialSession();
@@ -491,12 +492,13 @@
           <button class="btn btn-ghost btn-xl" data-act="toSetup">👑 Host a Game</button>
           <button class="btn btn-ghost btn-xl btn-camp" data-act="toCamp">🏕️ Training Camp <small>Practice solo</small></button>
         </div>
+        ${canInstall() ? '<button class="link install" data-act="install">📲 Install app</button>' : ''}
         <ul class="how">
           <li><b>1</b> Host starts a game on any screen</li>
           <li><b>2</b> Everyone joins on their phone with the code</li>
           <li><b>3</b> See a verse, tap the right reference, fast!</li>
         </ul>
-        <p class="fine">No app, no account. Just play.</p>
+        <p class="fine">No app needed, no account. Just play.</p>
         <p class="copyright">${esc(copyrightText())}</p>
       </section>`;
   }
@@ -1066,6 +1068,23 @@
     if (document.visibilityState === 'visible' && L.view === 'game') keepAwake();
   });
 
+  // ---------- install to home screen ----------
+  const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  // iPads can report themselves as Macs, but Macs have no touch screen.
+  const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // iOS never offers a prompt, so there the button explains the manual steps.
+  const canInstall = () => !isInstalled() && (!!L.installPrompt || isIOS());
+
+  function setInstallPrompt(e) {
+    L.installPrompt = e;
+    if (L.view === 'home') render();
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // offer it from our own button instead
+    setInstallPrompt(e);
+  });
+  window.addEventListener('appinstalled', () => setInstallPrompt(null));
+
   // ---------- actions ----------
   function readName() {
     const el = $('#nameInput');
@@ -1086,6 +1105,15 @@
     },
     toJoin() { go('join'); },
     toSetup() { go('setup'); },
+    install() {
+      const e = L.installPrompt;
+      if (e) {
+        setInstallPrompt(null); // each prompt works only once
+        e.prompt();
+        return;
+      }
+      showMessage('📲', 'Add to your home screen', "Open your browser's Share menu, then choose “Add to Home Screen”. Training Camp progress saved in this browser won't carry over to the app.");
+    },
     avatar(t) {
       L.profile.avatar = t.dataset.v;
       store.set('bb:profile', L.profile);

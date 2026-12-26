@@ -71,7 +71,7 @@ No group? Tap **Training Camp** on the home screen to practice on your own. Ther
 
 ## ✨ Features
 
-- **Nothing to install:** it runs in any phone browser, with no accounts, no ads and no tracking.
+- **Nothing to install:** it runs in any phone browser, with no accounts, no ads and no tracking. If you like, you can add it to your home screen and play it full screen like an app.
 - **Wrong answers get sneakier:** they're always real references from the same set, and as the game goes on they come from the same book, then the same chapter, then nearby verses. References that overlap the answer are never used.
 - **Mix it up:** optional reverse questions, like "Which verse is Luke 4:13?"
 - **Auto-advance:** the game can move on after each reveal without the host tapping Next.
@@ -157,7 +157,7 @@ The app is a single Node process (Express + Socket.IO) that keeps games in memor
 | `LOBBY_DROP_MS`   | How long a player who drops in the lobby keeps their seat (default `90000`). |
 | `HOST_HANDOFF_MS` | How long a dropped host keeps sole control before a connected player can run the game (default `20000`). The host takes control back on return. |
 
-**Link preview card:** shared links unfurl with a 1200×630 image ([public/og-image.jpg](public/og-image.jpg)). To change it, edit [assets/og-image.html](assets/og-image.html), open it at 1200×630 and screenshot it. The README banner is made the same way from [assets/readme-hero.html](assets/readme-hero.html).
+**Link preview card:** shared links unfurl with a 1200×630 image ([public/og-image.jpg](public/og-image.jpg)). To change it, edit [assets/og-image.html](assets/og-image.html), open it at 1200×630 and screenshot it. The README banner is made the same way from [assets/readme-hero.html](assets/readme-hero.html), and the home screen icons from [assets/icon.html](assets/icon.html).
 
 ### Project layout
 
